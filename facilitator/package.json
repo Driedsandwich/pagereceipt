@@ -1,0 +1,15 @@
+{
+  "name": "@crawl-gate/facilitator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node ../dist/facilitator/src/main.js" },
+  "dependencies": {
+    "@concordium/web-sdk": "12.0.1",
+    "@x402/concordium": "2.28.0",
+    "@x402/core": "2.28.0",
+    "express": "5.1.0"
+  },
+  "peerDependencies": { "concordium-testnet-agent-core": "0.0.0" },
+  "peerDependenciesMeta": { "concordium-testnet-agent-core": { "optional": true } }
+}

@@ -1,0 +1,101 @@
+import { expect, it, vi } from "vitest";
+import type { Buyer, BuyerPorts, PurchaseInput } from "concordium-testnet-agent-core/payments";
+import { readPaidPages } from "../apps/crawler-agent/src/crawl.js";
+import { makeReadPaidPage } from "../apps/crawler-agent/src/mcp.js";
+import { BADGE_HEADER, POLICY_PATH } from "../shared/policy.js";
+import { CRAWLER_BADGE, memoryLog, NETWORK, OFFER, PAY_TO, POLICY, PUBLISHER_BADGE, SECOND_OFFER, SITE, SPONSOR, TX } from "./fixtures.js";
+
+const BASE_INPUT = { badge: CRAWLER_BADGE, site: SITE, maxPerPage: "20000", pages: 1 };
+
+function setup(rawPolicy: unknown = POLICY) {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    const req = new Request(input, options);
+    if (req.url === SITE + POLICY_PATH) return Response.json(rawPolicy);
+    return req.headers.has("payment-signature")
+      ? new Response("<h1>Sample paid page</h1>") : new Response(null, { status: 402 });
+  });
+  let buyerFetch: BuyerPorts["fetch"];
+  const payAndFetch = vi.fn<Buyer["payAndFetch"]>(async ({ url }: PurchaseInput) => {
+    await buyerFetch!(url, { method: "GET", redirect: "error" });
+    const response = await buyerFetch!(url, { method: "GET", headers: { "payment-signature": "test-fixture" } });
+    return {
+      response, payment: { txHash: TX, payTo: PAY_TO, feePayer: SPONSOR, asset: "CCD", amount: OFFER.amount },
+      explorerUrl: `https://ccdexplorer.io/testnet/transaction/${TX}`
+    };
+  });
+  const buyer = vi.fn((ports: Pick<BuyerPorts, "fetch">) => {
+    buyerFetch = ports.fetch;
+    return { payAndFetch };
+  });
+  const receipts = memoryLog();
+  const deps = { chainId: NETWORK, expectedFeePayer: SPONSOR, fetch, buyer, receipts };
+  return { deps, payAndFetch, fetch, buyer, receipts };
+}
+
+async function collect(input: Parameters<typeof readPaidPages>[0], deps: Parameters<typeof readPaidPages>[1]) {
+  const output = [];
+  for await (const page of readPaidPages(input, deps)) output.push(page);
+  return output;
+}
+
+it("preflights the entire selected batch against the cap before creating a buyer", async () => {
+  const { deps, buyer } = setup();
+  await expect(collect({ ...BASE_INPUT, maxPerPage: OFFER.amount, pages: 2 }, deps))
+    .rejects.toMatchObject({ code: "PRICE_ABOVE_CAP" });
+  expect(buyer).not.toHaveBeenCalled();
+});
+
+it("binds the publisher badge to the quote and sends the crawler badge on both article GETs", async () => {
+  const { deps, fetch, payAndFetch, receipts } = setup();
+  const [page] = await collect(BASE_INPUT, deps);
+  expect(payAndFetch).toHaveBeenCalledExactlyOnceWith({
+    url: SITE + OFFER.path, badge: PUBLISHER_BADGE, asset: "CCD",
+    maxAmount: OFFER.amount, expectedFeePayer: SPONSOR
+  });
+  const calls = fetch.mock.calls.map(([input, options]) => new Request(input, options));
+  expect(calls[0].url).toBe(SITE + POLICY_PATH);
+  expect(calls[0].headers.get(BADGE_HEADER)).toBeNull();
+  expect(calls.slice(1).map((req) => [req.headers.get(BADGE_HEADER), req.redirect, req.method]))
+    .toEqual([[CRAWLER_BADGE, "error", "GET"], [CRAWLER_BADGE, "error", "GET"]]);
+  expect(calls[2].headers.get("payment-signature")).toBe("test-fixture");
+  expect(receipts.append).toHaveBeenCalledExactlyOnceWith({ kind: "payment", data: {
+    slug: OFFER.slug, url: SITE + OFFER.path, badge: CRAWLER_BADGE, publisherBadge: PUBLISHER_BADGE,
+    txHash: TX, payTo: PAY_TO, feePayer: SPONSOR, asset: "CCD", amount: OFFER.amount
+  } });
+  expect(page).toMatchObject({ slug: OFFER.slug, body: "<h1>Sample paid page</h1>",
+    explorerUrl: `https://ccdexplorer.io/testnet/transaction/${TX}` });
+});
+
+it("rejects a policy that tries to send the badge to a different origin", async () => {
+  const { deps, buyer } = setup({
+    ...POLICY,
+    articles: [{ ...OFFER, path: "//elsewhere.example/articles/the-quiet-draft" }]
+  });
+  await expect(collect(BASE_INPUT, deps)).rejects.toMatchObject({ code: "INVALID_POLICY" });
+  expect(buyer).not.toHaveBeenCalled();
+});
+
+it("appends the receipt before reading the body and returns a hash for a failed post-payment write", async () => {
+  const { deps, receipts, payAndFetch } = setup();
+  const response = new Response("This body should be discarded");
+  const bodyRead = vi.spyOn(response.body!, "getReader");
+  payAndFetch.mockResolvedValueOnce({
+    response, payment: { txHash: TX, payTo: PAY_TO, feePayer: SPONSOR, asset: "CCD", amount: OFFER.amount },
+    explorerUrl: `https://ccdexplorer.io/testnet/transaction/${TX}`
+  });
+  receipts.append.mockRejectedValueOnce(new Error("private disk diagnostics"));
+  await expect(collect(BASE_INPUT, deps)).rejects.toMatchObject({ code: "RECEIPT_STORE_FAILED", txHash: TX });
+  expect(bodyRead).not.toHaveBeenCalled();
+});
+
+it("returns the selected one-page result through the MCP tool", async () => {
+  const { deps, payAndFetch } = setup();
+  const tool = makeReadPaidPage(deps);
+  const result = await tool({ ...BASE_INPUT, slug: SECOND_OFFER.slug });
+  expect(result.structuredContent).toMatchObject({ slug: SECOND_OFFER.slug, status: 200,
+    payment: { txHash: TX } });
+  expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+  expect(payAndFetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: SITE + SECOND_OFFER.path, maxAmount: SECOND_OFFER.amount
+  }));
+});

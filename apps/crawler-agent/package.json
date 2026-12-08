@@ -1,0 +1,25 @@
+{
+  "name": "@crawl-gate/crawler",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "crawl": "./bin/crawl.js"
+  },
+  "scripts": {
+    "crawl": "node ../../dist/apps/crawler-agent/src/main.js",
+    "mcp": "node ../../dist/apps/crawler-agent/src/main.js mcp"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "zod": "3.25.76"
+  },
+  "peerDependencies": {
+    "concordium-testnet-agent-core": "0.0.0"
+  },
+  "peerDependenciesMeta": {
+    "concordium-testnet-agent-core": {
+      "optional": true
+    }
+  }
+}

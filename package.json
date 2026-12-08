@@ -1,0 +1,29 @@
+{
+  "name": "concordium-crawl-gate-workspace",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "facilitator",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.3",
+    "@types/node": "20.19.0",
+    "@types/supertest": "6.0.3",
+    "supertest": "7.1.4",
+    "typescript": "5.9.3",
+    "vitest": "3.2.6"
+  },
+  "dependencies": {
+    "zod": "3.25.76"
+  }
+}

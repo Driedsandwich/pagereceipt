@@ -1,0 +1,11 @@
+{
+  "asset": "CCD",
+  "terms": "A confirmed payment covers one retrieval of the named sample article for reading. Contact the publisher for rights to republish, redistribute, or train on the text.",
+  "prices": {
+    "the-quiet-draft": "10000",
+    "a-receipt-for-research": "12000",
+    "the-newsletter-reply": "12500",
+    "the-small-archive": "14000",
+    "an-editor-for-an-hour": "15000"
+  }
+}

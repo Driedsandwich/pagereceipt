@@ -116,7 +116,7 @@ type Serve = (tools: McpTools) => Promise<ServerHandle>
 export async function startMcpServer(tools: McpTools, serve?: Serve): Promise<ServerHandle> {
   try {
     if (serve) return await serve(tools)
-    const server = new McpServer({ name: 'concordium-testnet-agent-core', version: '0.0.0' })
+    const server = new McpServer({ name: 'concordium-testnet-agent-core', title: 'PageReceipt testnet toolkit', version: '0.0.0' })
     server.registerTool('verify_badge', { description: 'Verify a Concordium testnet agent badge.', inputSchema: badgeSchema }, tools.verify_badge)
     server.registerTool('explain_owner', { description: 'Explain the verified owner and the testnet credential.', inputSchema: badgeSchema }, tools.explain_owner)
     server.registerTool('pay_and_fetch', { description: 'Pay for a verified agent resource and record the receipt.', inputSchema: paySchema }, tools.pay_and_fetch)

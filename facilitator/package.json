@@ -1,5 +1,6 @@
 {
   "name": "@crawl-gate/facilitator",
+  "description": "PageReceipt self-hosted x402 facilitator for sponsored Concordium testnet payments.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

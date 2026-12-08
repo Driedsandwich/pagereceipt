@@ -1,5 +1,6 @@
 {
   "name": "@crawl-gate/crawler",
+  "description": "PageReceipt crawler CLI and MCP server for buying pages.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

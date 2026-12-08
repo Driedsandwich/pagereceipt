@@ -1,22 +1,70 @@
-# Concordium Crawl Gate
+# PageReceipt
 
-Five original sample articles demonstrate per-page payments for identified crawlers. A browser gets free access. A recognized crawler or a client that sends `X-Agent-Badge` enters the paid flow. A successful payment leaves a publisher receipt with the page, badge, registry owner, asset, amount, and transaction hash.
+PageReceipt lets independent writers charge AI crawlers with a Verified by Concordium badge per page while keeping browser access free. Crawlers pay with x402 on Concordium testnet, and writers can anchor batches of payment receipts on-chain. [gate.ts lines 185–220](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L185-L220) · [gate.ts lines 134–170](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L134-L170) · [receipts/index.ts lines 162–202](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/receipts/index.ts#L162-L202)
+
+```mermaid
+sequenceDiagram
+    participant C as Crawler
+    participant G as PageReceipt gate
+    participant R as CIS-8004 Agent Registry
+    participant F as Self-hosted x402 facilitator
+    participant T as Concordium testnet
+    actor W as Writer
+
+    C->>G: GET article without badge
+    G-->>C: HTTP 402 BADGE_REQUIRED
+    C->>G: GET article with X-Agent-Badge
+    G->>R: Check the badge and read the Agent Card commitment
+    R-->>G: Active badge, owner, wallet, card URL and hash
+    G->>G: Fetch Agent Card and verify hash and badge
+    G-->>C: HTTP 402 with PAYMENT-REQUIRED quote
+    C->>G: Retry with badge and signed x402 payment
+    G->>F: Verify payment, then settle
+    F->>T: Submit transfer with sponsor paying the network fee
+    T-->>F: Finalized payment
+    F-->>G: Return settlement and transaction hash
+    G->>G: Record the publisher receipt
+    G-->>C: HTTP 200 with article
+    W->>G: Anchor new receipts from the dashboard
+    G->>T: Register Data with batch Merkle root and sequence range
+    T-->>G: Finalized anchor
+```
+
+[gate.ts lines 201–243](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L201-L243) · [registry/index.ts lines 190–208](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L190-L208) · [quote header test lines 59–62](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/test/gate.test.ts#L59-L62) · [settlement/receipt test lines 147–160](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/test/gate.test.ts#L147-L160) · [journal.ts lines 77–103](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/journal.ts#L77-L103)
+
+## Concordium components used
+
+- **Testnet identity and accounts.** The core's `identity bootstrap` command requests a demonstration identity from the Concordium testnet identity provider and deploys an account credential. For a paid read the crawler and facilitator load their configured account signers, and the gate uses the publisher's registered agent wallet or falls back to the badge owner's account. [cli/index.ts lines 62–69](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/cli/index.ts#L62-L69) · [identity/index.ts lines 24–47](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/identity/index.ts#L24-L47) · [identity/index.ts lines 135–156](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/identity/index.ts#L135-L156) · [identity/node.ts lines 60–96](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/identity/node.ts#L60-L96) · [crawler main.ts lines 12–21](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/main.ts#L12-L21) · [facilitator main.ts lines 9–23](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/facilitator/src/main.ts#L9-L23) · [gate main.ts lines 43–57](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/main.ts#L43-L57)
+- **CIS-8004 Agent Registry and Agent Cards.** The gate requires a Verified by Concordium badge in `X-Agent-Badge` for crawler requests. It resolves the badge through the testnet node, checks that the token is active, and compares the served Agent Card's SHA-256 with the on-chain commitment before checking the card's badge and owner fields. [gate.ts lines 190–220](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L190-L220) · [registry/node.ts lines 17–35](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/node.ts#L17-L35) · [registry/index.ts lines 115–125](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L115-L125) · [registry/index.ts lines 89–100](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L89-L100) · [registry/index.ts lines 167–175](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L167-L175) · [registry/index.ts lines 190–208](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L190-L208)
+- **x402 exact on Concordium with sponsored transactions.** The gate quotes the page price using x402 v2 exact. The crawler signs the transfer to the publisher, and the self-hosted facilitator supplies the sponsor that pays the Concordium network fee and waits for finalization. The buyer checks the finalized transfer against the quoted amount, recipient and fee payer. [gate main.ts lines 30–41](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/main.ts#L30-L41) · [gate.ts lines 151–170](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L151-L170) · [payments/index.ts lines 130–165](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/payments/index.ts#L130-L165) · [payments/buyer-node.ts lines 13–42](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/payments/buyer-node.ts#L13-L42) · [payments/buyer-node.ts lines 52–64](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/payments/buyer-node.ts#L52-L64) · [facilitator.ts lines 10–17](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/facilitator/src/facilitator.ts#L10-L17) · [facilitator.ts lines 35–42](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/facilitator/src/facilitator.ts#L35-L42) · [facilitator.ts lines 62–77](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/facilitator/src/facilitator.ts#L62-L77) · [Concordium fee handling](https://docs.concordium.com/en/mainnet/learn/transactions/sponsored-transactions.html#fee-handling)
+- **Register Data anchoring.** The gate appends each successful payment to a local hash-chain journal. The writer can use the dashboard's **Anchor new receipts** button to commit the next batch's Merkle root and sequence range in a Register Data transaction. [gate.ts lines 120–147](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L120-L147) · [dashboard form line 63](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/html.ts#L63) · [gate.ts lines 263–277](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L263-L277) · [journal.ts lines 68–103](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/journal.ts#L68-L103) · [receipts/index.ts lines 148–155](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/receipts/index.ts#L148-L155) · [receipts/index.ts lines 162–181](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/receipts/index.ts#L162-L181) · [receipts/index.ts lines 187–214](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/receipts/index.ts#L187-L214)
+- **MCP tool for agents.** The PageReceipt crawler's stdio server exposes `read_paid_page`. It takes a site, slug, badge and per-page price cap, runs the same single-page purchase flow as the CLI, and returns the article HTML and public payment receipt. [crawler mcp.ts lines 7–15](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/mcp.ts#L7-L15) · [crawler mcp.ts lines 28–35](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/mcp.ts#L28-L35) · [crawl.ts lines 12–16](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/crawl.ts#L12-L16) · [crawl.ts lines 126–155](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/crawl.ts#L126-L155) · [crawler main.ts lines 42–48](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/main.ts#L42-L48)
+
+## Live testnet run (2026-12-06)
+
+- Crawler badge `12802/0/0d07000000000000`. The on-chain hash matches the served card. [Agent Cards](https://github.com/Driedsandwich/pagereceipt-agent-cards)
+- Payment 1 was **0.01 CCD** for `the-quiet-draft`, with crawler network fee **0**. [Payment 1 on CCDExplorer](https://ccdexplorer.io/testnet/transaction/f6925a8a831392c872f6f067923abaa453ab1f1a85f9182796e45d6c84f18ad0)
+- Payment 2 was **0.012 CCD**. [Payment 2 on CCDExplorer](https://ccdexplorer.io/testnet/transaction/3e44f106e509afdcf7a15e5c6065c67514af63fc040d5c87d7a9617b12699f5e)
+- Receipts **1 to 2** were anchored by committing their Merkle root via Register Data. [Anchor on CCDExplorer](https://ccdexplorer.io/testnet/transaction/3851fa3e6dcb5c2ed414c32006e06e056757369ccf5262170ed603fbbd3eec6c)
+- Both payments and the anchor were finalized with outcome `success`. An unbadged request returned HTTP 402 `BADGE_REQUIRED`. [gate.ts lines 201–208](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L201-L208)
+- Public crawler account `42ZBx79jYAstXaPmcgss1FxGzo2eMiNF6La1fgAQytT7YboFTN`.
+- Public publisher account `4fTpfJNrcLuyA6nriJxMoNZNuKjuW4U4WeTnqajXVA8sB8gtR3`.
 
 [Demo script](docs/DEMO_SCRIPT.md) · [Path to production](docs/PATH_TO_PRODUCTION.md)
 
 ## Build and test
 
-Use Node 20.19+ and npm. Place the completed core at `packages/concordium-testnet-agent-core/` in this workspace. Its private package must export the `./config`, `./keys`, `./registry`, `./payments`, and `./receipts` subpaths with JavaScript and TypeScript declarations. Then run from this workspace root.
+Use Node 20.19 or later in the Node 20 series and npm. The core workspace is included in `packages/concordium-testnet-agent-core/`. Run these commands from the repository root. [root package.json lines 5–13](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/package.json#L5-L13) · [core package.json lines 5–14](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/package.json#L5-L14)
 
 ```sh
-npm install
+npm ci
 npm run build --workspace concordium-testnet-agent-core
 npm run typecheck
 npm run build
 npm test
 ```
 
-Without the core installed, `npm ci && npm test` runs the offline app tests using injected ports. Application builds and process startup require the core exports. Tests use ephemeral loopback HTTP for Express and in-memory responses for the crawler. They use the installed x402 scheme and middleware with fake chain, facilitator, and receipt dependencies.
+The default test run uses injected dependencies. The live smoke test is opt-in with `LIVE_TESTNET=1` and requires funded testnet fixtures. [gate test setup lines 18–45](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/test/gate.test.ts#L18-L45) · [live/smoke.test.ts lines 11–30](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/test/live/smoke.test.ts#L11-L30)
 
 ## Testnet prerequisites
 
@@ -92,20 +140,24 @@ Configure the host to launch `node` with the arguments `/absolute/workspace/dist
 
 The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL` overrides. The app flows use the node badge path and do not use those services directly. Change the asset, article prices and access terms in `apps/crawl-gate/src/prices.json`, then rebuild.
 
-## SPEC GAPS
+## Design notes
 
-- The core `PurchaseInput.badge` identifies the payee for quote validation. The policy carries an additional `publisherBadge` field. The crawler uses that badge for `payAndFetch` and adds its crawler badge to both GETs through the documented `BuyerPorts.fetch` port.
-- The core seller helper exposes no way to bind a request's verified badge to the facilitator's verified payer or await a receipt before releasing the body. The gate uses the same installed x402 Express and Concordium server APIs directly, with a request-scoped facilitator adapter. It checks the signed transaction sender and the verified payer before any settlement call.
-- The core badge verdict resolves token status, account, and Agent Card. It exposes no issuer or human-identity assurance verdict. The testnet provider issues demonstration credentials without ID documents. [Badge verification](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html) · [Testnet credentials](https://docs.concordium.com/en/mainnet/tutorials/setup-env.html#set-up-a-wallet)
-- The core receipt API exposes no transaction that atomically combines finalization and a local append. A failed post-settlement append returns the public hash. For anchors, the gate persists finalized anchors as action receipts and pauses further anchors in that process after an unresolved anchor or a failed marker append. Reconcile the reported hash and receipt range before retrying or restarting. An abrupt exit between finalization and the marker append needs the same reconciliation.
-- The core MCP helper registers a fixed tool set, so the crawler uses the same documented SDK v1 stdio and structured result pattern to register `read_paid_page`. [MCP SDK v1](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/docs/server.md)
-- The specification names the core subpath imports. The Job A handoff package manifest has no `exports` map. The completed core must expose the five subpaths listed above. This project depends on the private core workspace package and supplies no core runtime implementation.
+- A paid read uses two badges. The crawler sends its own badge in the quote request and again with the signed payment. It uses the publisher badge from the policy to check that the quote pays the correct account. [crawl.ts lines 109–133](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawler-agent/src/crawl.ts#L109-L133) · [payments/index.ts lines 103–117](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/payments/index.ts#L103-L117) · [payments/index.ts lines 130–153](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/payments/index.ts#L130-L153)
+- The gate checks that the payment sender is the crawler badge owner or the registered agent wallet, then checks that the facilitator verified that same payer before settling. The gate waits for the receipt to be saved before releasing the article. [gate.ts lines 50–59](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L50-L59) · [gate.ts lines 97–147](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L97-L147) · [gate.ts lines 221–243](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L221-L243)
+- A badge identifies an active registry token and ties its Agent Card to a public account. The demonstration credential is used to create a testnet account. [identity/node.ts lines 60–96](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/identity/node.ts#L60-L96) · [registry/index.ts lines 89–100](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L89-L100) · [registry/index.ts lines 119–125](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L119-L125) · [registry/index.ts lines 190–208](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/packages/concordium-testnet-agent-core/src/registry/index.ts#L190-L208)
+- On-chain settlement and local receipt writes happen separately. If payment settles and the receipt write fails, the gate reports the public transaction hash. If an anchor has an unknown outcome or its local record fails to save, the gate pauses further anchors in that process. Reconcile known hashes and their receipt ranges before retrying or restarting after either failure or an exit during anchoring. [gate.ts lines 120–147](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L120-L147) · [gate.ts lines 263–277](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/gate.ts#L263-L277) · [journal.ts lines 77–103](https://github.com/Driedsandwich/pagereceipt/blob/bb36088e2d326f1ef8b713d62c73567c9563f154/apps/crawl-gate/src/journal.ts#L77-L103)
 
-## UNCONFIRMED
+## Verified on testnet
 
-- Real badge onboarding and resolution with the two demo badges, the funded CCD payment on testnet, the Register Data anchor, and the integrated CCDExplorer views need a rehearsal with real testnet fixtures.
-- An independent public facilitator returned HTTP 200 on 2026-12-06 and advertised x402 v2 Concordium testnet exact with a fee payer and an additional `prepare` URL. Settlement with this project's buyer and gate is unconfirmed. The commands above use the included facilitator, built on the pinned Concordium mechanism and the Foundation's endpoint pattern. [Public capability response](https://ccd-facilitator.fizzl.eu/supported) · [Operator's report](https://github.com/x402-foundation/x402/issues/4182) · [Foundation example](https://raw.githubusercontent.com/x402-foundation/x402/main/examples/typescript/facilitator/basic/index.ts) · [Concordium x402 2.28.0 manifest](https://registry.npmjs.org/@x402%2fconcordium/2.28.0)
-- Mainnet performance, identity assurance policy, fee economics, and WordPress or edge deployment are pilot work described in the production plan.
+- Badge onboarding and Agent Card verification, plus the HTTP 402 `BADGE_REQUIRED` response for an unbadged crawler. [Live testnet run](#live-testnet-run-2026-12-06)
+- Two funded CCD payments with the self-hosted facilitator and a finalized Register Data anchor. [Live testnet run](#live-testnet-run-2026-12-06)
+
+## Not yet verified
+
+- Settlement through the third-party public facilitator. [Public facilitator capabilities](https://ccd-facilitator.fizzl.eu/supported)
+- Mainnet behaviour, including performance and fee economics.
+- Identity assurance beyond the testnet demonstration credential.
+- WordPress or CDN deployment. [Path to production](docs/PATH_TO_PRODUCTION.md)
 
 ## Discovery and classification
 

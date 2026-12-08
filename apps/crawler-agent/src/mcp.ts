@@ -26,7 +26,7 @@ export function makeReadPaidPage(deps: Parameters<typeof readPaidPages>[1]) {
 }
 
 export async function startCrawlerMcp(deps: Parameters<typeof readPaidPages>[1]) {
-  const server = new McpServer({ name: "concordium-paid-crawler", version: "0.0.0" });
+  const server = new McpServer({ name: "concordium-paid-crawler", title: "PageReceipt", version: "0.0.0" });
   server.registerTool("read_paid_page", {
     description: "Pays once for an article using the configured Concordium testnet buyer. Returns the article and public payment receipt.",
     inputSchema: { ...crawlInput.shape, slug: slugSchema }

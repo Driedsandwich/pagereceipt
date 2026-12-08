@@ -7,7 +7,7 @@ import { AppError } from "../../../shared/runtime.js";
 import { crawlError, readPaidPages } from "./crawl.js";
 import { startCrawlerMcp } from "./mcp.js";
 
-const usage = "crawl --site <url> --badge <badge> --max-per-page <atomic units> --pages <n>\ncrawl mcp";
+const usage = "PageReceipt crawler\n\ncrawl --site <url> --badge <badge> --max-per-page <atomic units> --pages <n>\ncrawl mcp";
 
 function createPorts(): Parameters<typeof readPaidPages>[1] {
   const config = loadConfig();

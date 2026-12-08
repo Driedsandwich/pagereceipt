@@ -29,8 +29,9 @@ type Explorer = {
 };
 
 export function dashboardHtml(snapshot: JournalSnapshot | undefined, explorer: Explorer, status: string): string {
-  const heading = `<h1>Publisher dashboard</h1><p>Receipt chain: ${escapeHtml(status)}</p>`;
-  if (!snapshot) return document("Publisher dashboard", heading, true);
+  const title = "PageReceipt publisher dashboard";
+  const heading = `<h1>${title}</h1><p>Receipt chain: ${escapeHtml(status)}</p>`;
+  if (!snapshot) return document(title, heading, true);
 
   const groups = new Map<string, Array<PagePayment & { sequence: number }>>();
   for (const payment of snapshot.payments) {
@@ -57,7 +58,7 @@ export function dashboardHtml(snapshot: JournalSnapshot | undefined, explorer: E
 <td>${payments.length}</td><td>${earned.join("<br>")}</td><td><ul>${visits.join("")}</ul></td></tr>`;
   });
   const latest = snapshot.anchors.at(-1);
-  return document("Publisher dashboard", `${heading}
+  return document(title, `${heading}
 <p>${latest ? `Latest anchor ${link(explorer.transaction(latest.txHash), `${latest.from}–${latest.through}`)}`
     : "No finalized batch anchors recorded."}</p>
 <form method="post" action="/admin/anchor"><button type="submit">Anchor new receipts</button></form>

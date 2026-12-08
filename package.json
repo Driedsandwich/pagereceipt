@@ -1,5 +1,6 @@
 {
   "name": "concordium-crawl-gate-workspace",
+  "description": "PageReceipt workspace for paid crawler access and on-chain receipt anchoring on Concordium testnet.",
   "private": true,
   "type": "module",
   "engines": {

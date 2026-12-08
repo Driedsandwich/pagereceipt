@@ -1,4 +1,4 @@
-# Path to production
+# PageReceipt path to production
 
 ## Pilot with a publisher and a crawler operator
 

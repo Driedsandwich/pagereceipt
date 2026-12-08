@@ -1,5 +1,6 @@
 {
   "name": "@crawl-gate/publisher",
+  "description": "PageReceipt publisher gate and receipt dashboard.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

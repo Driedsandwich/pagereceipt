@@ -30,6 +30,8 @@ const codes = [
 ] as const
 
 const help = [
+  'PageReceipt testnet toolkit',
+  '',
   'Usage: node dist/src/cli/main.js <command>',
   '  identity bootstrap',
   '  badge verify <badge> [--via node|mcp] [--owner <account>]',

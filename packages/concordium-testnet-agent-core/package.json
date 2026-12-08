@@ -1,5 +1,6 @@
 {
   "name": "concordium-testnet-agent-core",
+  "description": "PageReceipt testnet toolkit for Concordium identity, agent badges, payments, and receipt anchoring.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

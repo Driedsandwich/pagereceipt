@@ -1,4 +1,4 @@
-# Three-minute demo
+# PageReceipt three-minute demo
 
 Record on Concordium testnet using the [run commands](../README.md#run-from-the-workspace-root). Rehearse with two active badges and their committed Agent Cards, a funded buyer, a funded sponsor, and a funded anchor signer. Start with a fresh publisher receipt file so the demonstrated purchase and anchor are easy to find. Keep signer files, credentials, and private wallet screens off camera. Capture the complete payment and anchor before editing any waiting time. [Hackathon submission and judging](https://www.concordium.com/article/concordium-trusted-agents-hackathon-encode-club#how-projects-are-judged)
 

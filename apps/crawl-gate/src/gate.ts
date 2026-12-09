@@ -77,6 +77,7 @@ export function createGate(settings: GateSettings, deps: GatePorts) {
   const { policy, site, payTo, stylesheet } = settings;
   const journal = createJournal(deps.receipts, deps.verifyReceiptChain);
   const context = new AsyncLocalStorage<PaidRequest>();
+  let blockedRequests = 0;
   const quoteMatches = (quote: PaymentRequirements, offer: ArticleOffer) =>
     quote.network === policy.network && quote.scheme === policy.scheme &&
     quote.asset === policy.asset && quote.amount === offer.amount && quote.payTo === payTo;
@@ -199,6 +200,7 @@ export function createGate(settings: GateSettings, deps: GatePorts) {
         return;
       }
       if (header === undefined) {
+        blockedRequests++;
         res.status(402).json({
           code: "BADGE_REQUIRED",
           policy: POLICY_PATH,
@@ -253,11 +255,12 @@ export function createGate(settings: GateSettings, deps: GatePorts) {
   app.get("/dashboard.css", requireLocal, (_req, res) => res.type("css").send(stylesheet));
   app.get("/dashboard", requireLocal, async (_req, res) => {
     try {
-      res.type("html").send(dashboardHtml(await journal.snapshot(), deps.explorer, "Verified"));
+      const snapshot = await journal.snapshot();
+      res.type("html").send(dashboardHtml(snapshot, deps.explorer, "Verified", { policy, blocked: blockedRequests }));
     } catch (error) {
       const broken = hasCode(error, "BROKEN_CHAIN");
       res.status(503).type("html").send(dashboardHtml(undefined, deps.explorer,
-        broken ? "Broken" : "Unavailable"));
+        broken ? "Broken" : "Unavailable", { policy, blocked: blockedRequests }));
     }
   });
   app.post("/admin/anchor", requireLocal, async (req, res) => {

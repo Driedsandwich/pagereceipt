@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { slugSchema } from "../../../shared/policy.js";
 import { AppError } from "../../../shared/runtime.js";
 import { crawlError, crawlInput, readPaidPages } from "./crawl.js";
@@ -25,12 +26,12 @@ export function makeReadPaidPage(deps: Parameters<typeof readPaidPages>[1]) {
   };
 }
 
-export async function startCrawlerMcp(deps: Parameters<typeof readPaidPages>[1]) {
+export async function startCrawlerMcp(deps: Parameters<typeof readPaidPages>[1], transport: Transport = new StdioServerTransport()) {
   const server = new McpServer({ name: "concordium-paid-crawler", title: "PageReceipt", version: "0.0.0" });
   server.registerTool("read_paid_page", {
     description: "Pays once for an article using the configured Concordium testnet buyer. Returns the article and public payment receipt.",
-    inputSchema: { ...crawlInput.shape, slug: slugSchema }
+    inputSchema: crawlInput.extend({ slug: slugSchema }).strict()
   }, makeReadPaidPage(deps));
-  await server.connect(new StdioServerTransport());
+  await server.connect(transport);
   return server;
 }

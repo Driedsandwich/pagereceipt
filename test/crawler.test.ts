@@ -1,7 +1,9 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, it, vi } from "vitest";
 import type { Buyer, BuyerPorts, PurchaseInput } from "concordium-testnet-agent-core/payments";
 import { readPaidPages } from "../apps/crawler-agent/src/crawl.js";
-import { makeReadPaidPage } from "../apps/crawler-agent/src/mcp.js";
+import { makeReadPaidPage, startCrawlerMcp } from "../apps/crawler-agent/src/mcp.js";
 import { BADGE_HEADER, POLICY_PATH } from "../shared/policy.js";
 import { CRAWLER_BADGE, memoryLog, NETWORK, OFFER, PAY_TO, POLICY, PUBLISHER_BADGE, SECOND_OFFER, SITE, SPONSOR, TX } from "./fixtures.js";
 
@@ -98,4 +100,23 @@ it("returns the selected one-page result through the MCP tool", async () => {
   expect(payAndFetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     url: SITE + SECOND_OFFER.path, maxAmount: SECOND_OFFER.amount
   }));
+});
+
+it("refuses an unknown MCP argument before paying", async () => {
+  const { deps, payAndFetch } = setup();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const server = await startCrawlerMcp(deps, serverTransport);
+  const client = new Client({ name: "test", version: "0" });
+  await client.connect(clientTransport);
+  const { pages: _pages, ...base } = BASE_INPUT;
+  const input = { ...base, slug: SECOND_OFFER.slug };
+  try {
+    const result = await client.callTool({ name: "read_paid_page", arguments: { ...input, max_per_page: "1" } });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("max_per_page");
+    expect(payAndFetch).not.toHaveBeenCalled();
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });

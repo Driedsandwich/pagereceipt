@@ -5,7 +5,9 @@ export const BADGE_HEADER = "X-Agent-Badge";
 
 const MAX_U64 = 18_446_744_073_709_551_615n;
 export const atomicAmount = z.string()
-  .refine((value) => /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= MAX_U64);
+  .refine((value) => /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= MAX_U64,
+    "Use a whole number of atomic units as a string, without a decimal point or currency")
+  .describe("Whole number of atomic units, as a string. For CCD, 10000 is 0.01 CCD.");
 export const slugSchema = z.string().max(90).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const badgeSchema = z.string().min(1).max(256).regex(/^[a-zA-Z0-9:/-]+$/);
 export const assetSchema = z.string().regex(/^[A-Za-z0-9-]{1,128}$/);

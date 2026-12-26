@@ -162,3 +162,7 @@ The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL`
 ## Discovery and classification
 
 The policy path, badge header, and price schema are this project's opt-in protocol. The `llms.txt` link helps agents discover it. Browser detection is a best-effort rule based on client-supplied signals, including the User-Agent. It routes recognized AI crawlers and unidentified HTTP clients into the payment path. [llms.txt proposal](https://llmstxt.org/) · [OpenAI crawler identifiers](https://developers.openai.com/api/docs/bots) · [Anthropic crawler identifiers](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) · [Common Crawl bot](https://commoncrawl.org/ccbot)
+
+## License
+
+[MIT License](LICENSE).

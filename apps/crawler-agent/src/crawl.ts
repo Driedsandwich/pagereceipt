@@ -150,8 +150,8 @@ export async function* readPaidPages(input: CrawlInput, deps: CrawlerPorts): Asy
     }
     let body: string;
     try {
-      // A transforming proxy can return the complete representation with HTTP 203.
-      if (response.status !== 200 && response.status !== 203) {
+      // A purchase can create a receipt (201), and a proxy can transform a full article (203).
+      if (response.status !== 200 && response.status !== 201 && response.status !== 203) {
         void response.body?.cancel().catch(() => {});
         throw new Error();
       }

@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { TokenId } from "@concordium/web-sdk/plt";
@@ -271,6 +272,55 @@ describe("publisher gate", () => {
     })]);
     expect((await receipts.list())[0].data).toMatchObject({ txHash: TX, badge: CRAWLER_BADGE });
     expect((await crawlerReceipts.list())[0].data).toMatchObject({ txHash: TX, badge: CRAWLER_BADGE });
+  });
+
+  it("does not anchor a later payment on a queued repeat of the anchor action", async () => {
+    const { app, receipts, facilitator } = setup();
+    const firstQuote = await quote(app);
+    const secondQuote = await quote(app, SECOND_OFFER.path);
+    await onBadge(app).set("payment-signature", signature(OWNER, firstQuote.accepts[0])).expect(200);
+
+    let announceSubmission!: () => void;
+    let finishFinalization!: () => void;
+    const submitted = new Promise<void>((resolve) => { announceSubmission = resolve; });
+    const finalization = new Promise<void>((resolve) => { finishFinalization = resolve; });
+    const submit = receipts.anchorBatch.getMockImplementation()!;
+    receipts.anchorBatch.mockImplementationOnce(async (range) => {
+      announceSubmission();
+      await finalization;
+      return submit(range);
+    });
+    const first = request(app).post("/admin/anchor").then((response) => response);
+    await submitted;
+
+    let announceRepeat!: () => void;
+    const repeated = new Promise<void>((resolve) => { announceRepeat = resolve; });
+    const repeat = request(createServer((req, res) => {
+      app(req, res);
+      announceRepeat();
+    })).post("/admin/anchor").then((response) => response);
+    await repeated;
+
+    let announcePayment!: () => void;
+    const paymentStarted = new Promise<void>((resolve) => { announcePayment = resolve; });
+    facilitator.settle.mockImplementationOnce(async () => {
+      setImmediate(announcePayment);
+      return { success: true, network: NETWORK, transaction: "c".repeat(64), payer: OWNER };
+    });
+    const payment = onBadge(app, SECOND_OFFER.path)
+      .set("payment-signature", signature(OWNER, secondQuote.accepts[0])).then((response) => response);
+    await paymentStarted;
+    finishFinalization();
+
+    const [firstResult, repeatResult, paymentResult] = await Promise.all([first, repeat, payment]);
+    expect(firstResult.status).toBe(201);
+    expect(paymentResult.status).toBe(200);
+    expect(repeatResult.status).toBe(200);
+    expect(repeatResult.body).toEqual({ code: "NO_NEW_RECEIPTS" });
+    expect(receipts.anchorBatch).toHaveBeenCalledExactlyOnceWith({ from: 1, through: 1 });
+    const later = await request(app).post("/admin/anchor").expect(201);
+    expect(later.body).toMatchObject({ from: 2 });
+    expect(receipts.anchorBatch).toHaveBeenCalledTimes(2);
   });
 
   it("shows a broken chain without rendering accounting rows", async () => {

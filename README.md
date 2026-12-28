@@ -104,7 +104,7 @@ CCD_NETWORK=testnet CCD_KEYS_FILE=/absolute/private/buyer.json \
     --site http://127.0.0.1:8787 --badge "$CRAWLER_BADGE" --max-per-page 12000 --pages 2
 ```
 
-The workspace also exposes a `crawl` executable. The crawler checks the entire selection against the cap before creating a buyer, then checks each negotiated quote against the advertised per-page amount through the core. Successful lines include the body as JSON-escaped HTML, public payment fields, and `explorerUrl`. After a confirmed purchase, the CLI and MCP tool accept a nonblank article body with HTTP 200 or 203. An incomplete response is reported as `RESOURCE_READ_FAILED` with the saved receipt's transaction hash. On a post-payment failure the diagnostic includes an available public hash. If the paid retry reports `PAYMENT_OUTCOME_UNKNOWN`, reconcile the settlement before making a new purchase, even when no transaction hash is available.
+The workspace also exposes a `crawl` executable. The crawler checks the entire selection against the cap before creating a buyer, then checks each negotiated quote against the advertised per-page amount through the core. Successful lines include the body as JSON-escaped HTML, public payment fields, and `explorerUrl`. After a confirmed purchase, the CLI and MCP tool accept a nonblank article body with HTTP 200, 201 when the purchase creates a receipt, or 203 from a transforming proxy. An incomplete response is reported as `RESOURCE_READ_FAILED` with the saved receipt's transaction hash. On a post-payment failure the diagnostic includes an available public hash. If the paid retry reports `PAYMENT_OUTCOME_UNKNOWN`, reconcile the settlement before making a new purchase, even when no transaction hash is available.
 
 Open `http://127.0.0.1:8787/dashboard`. To anchor newly recorded paid receipts, use its form or run:
 
@@ -138,7 +138,7 @@ Configure the host to launch `node` with the arguments `/absolute/workspace/dist
 | Crawler and MCP | `CCD_RECEIPT_FILE` | Optional, defaults to `./agent.receipts.jsonl` relative to process working directory. |
 | Crawler and MCP | `CRAWLER_EXPECTED_FEE_PAYER` | Optional public account pin for the sponsor on the quote. |
 
-The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL` overrides. The app flows use the node badge path and do not use those services directly. Change the asset, article prices and access terms in `apps/crawl-gate/src/prices.json`, then rebuild. The asset can be `CCD` or a case-sensitive Concordium PLT ID of 1 to 128 characters drawn from ASCII letters, digits, `-`, `.` and `%`.
+The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL` overrides. The app flows use the node badge path and do not use those services directly. Change the asset, article prices and access terms in `apps/crawl-gate/src/prices.json`, then rebuild. The asset can be `CCD` or a case-sensitive Concordium PLT ID of 1 to 128 characters drawn from ASCII letters, digits, `-`, `.` and `%`. The crawler reserves all case variants of `CCD` and accepts only uppercase `CCD` for the native asset.
 
 ## Design notes
 

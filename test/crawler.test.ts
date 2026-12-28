@@ -121,6 +121,20 @@ it("returns the selected one-page result through the MCP tool", async () => {
   }));
 });
 
+it("returns the full article when the paid retry creates a purchase receipt", async () => {
+  const { deps, fetch, receipts } = setup();
+  const body = "<h1>購入した記事</h1><p>記事の本文です。</p>";
+  fetch.mockResolvedValueOnce(Response.json(POLICY))
+    .mockResolvedValueOnce(new Response(null, { status: 402 }))
+    .mockResolvedValueOnce(new Response(body, {
+      status: 201, headers: { "content-type": "text/html", location: "/purchases/" + TX }
+    }));
+
+  const result = await makeReadPaidPage(deps)({ ...BASE_INPUT, slug: OFFER.slug });
+  expect(result.structuredContent).toMatchObject({ status: 201, body, payment: { txHash: TX } });
+  expect(receipts.append).toHaveBeenCalledOnce();
+});
+
 it.each<[number, string | null]>([
   [204, null],
   [206, "<h1>Only part of the article</h1>"],

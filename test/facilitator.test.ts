@@ -91,6 +91,21 @@ it("reports an unknown outcome when the node disconnects during submission", asy
   });
 });
 
+it("reports a definite rejection when the node refuses a stale transaction during submission", async () => {
+  const sponsor = fakeSponsor();
+  verifyForSubmission.mockReturnValueOnce({ isValid: true, payer: OWNER });
+  sponsor.addSponsorSignature.mockImplementationOnce(async (transaction) => transaction);
+  sponsor.submitTransaction.mockRejectedValueOnce(
+    Object.assign(new Error("The transaction nonce is too old"), { code: "INVALID_ARGUMENT" })
+  );
+  const response = await request(createFacilitatorApp(sponsor)).post("/settle").send(paymentRequest()).expect(200);
+  expect(sponsor.submitTransaction).toHaveBeenCalledOnce();
+  expect(sponsor.waitForFinalization).not.toHaveBeenCalled();
+  expect(response.body).toEqual({
+    success: false, network: NETWORK, transaction: "", errorReason: "PAYMENT_REJECTED"
+  });
+});
+
 it("rejects hostile or malformed route requests without querying the chain", async () => {
   const sponsor = fakeSponsor();
   const app = createFacilitatorApp(sponsor);

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import express from "express";
 import type { FacilitatorConcordiumSigner } from "@x402/concordium";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/facilitator";
@@ -9,12 +10,38 @@ import { atomicAmount, txHashSchema } from "../../shared/policy.js";
 
 const network = CONCORDIUM_TESTNET_CAIP2;
 
+const rejectionCodes = new Set([
+  "INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "FAILED_PRECONDITION",
+  "UNIMPLEMENTED", "UNAUTHENTICATED", "OUT_OF_RANGE"
+]);
+
 export function createFacilitatorApp(sponsor: FacilitatorConcordiumSigner) {
   if (sponsor.getNetwork() !== network) throw new Error("FACILITATOR_REQUIRES_TESTNET");
+  const submissions = new AsyncLocalStorage<{ outcomeUnknown: boolean }>();
+  const signer: FacilitatorConcordiumSigner = {
+    getAddress: sponsor.getAddress.bind(sponsor),
+    getNetwork: sponsor.getNetwork.bind(sponsor),
+    getAccountInfo: sponsor.getAccountInfo.bind(sponsor),
+    addSponsorSignature: sponsor.addSponsorSignature.bind(sponsor),
+    waitForFinalization: sponsor.waitForFinalization.bind(sponsor),
+    getTokenBalance: sponsor.getTokenBalance.bind(sponsor),
+    getTokenDecimals: sponsor.getTokenDecimals.bind(sponsor),
+    async submitTransaction(transaction) {
+      try {
+        return await sponsor.submitTransaction(transaction);
+      } catch (error) {
+        // The x402 scheme flattens submission errors to text. Keep the node's status per request.
+        const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+        const submission = submissions.getStore();
+        if (submission) submission.outcomeUnknown = typeof code !== "string" || !rejectionCodes.has(code);
+        throw error;
+      }
+    }
+  };
   // The Foundation example registers schemes on x402Facilitator and routes the
   // three HTTP methods to getSupported, verify and settle.
   const facilitator = new x402Facilitator().register(network,
-    new ExactConcordiumScheme({ signer: sponsor, requireFinalization: true }));
+    new ExactConcordiumScheme({ signer, requireFinalization: true }));
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "32kb" }));
@@ -65,11 +92,11 @@ export function createFacilitatorApp(sponsor: FacilitatorConcordiumSigner) {
       res.status(400).json({ code: "INVALID_PAYMENT_REQUEST" });
       return;
     }
-    const result = await facilitator.settle(input.payload, input.requirements);
+    const submission = { outcomeUnknown: false };
+    const result = await submissions.run(submission, () => facilitator.settle(input.payload, input.requirements));
     const parsedHash = txHashSchema.safeParse(result.transaction);
     const success = result.success && parsedHash.success && result.network === network && !!result.payer;
-    // A failed submission request can lose the acknowledgement after reaching the node.
-    const unknownOutcome = parsedHash.success || result.success || result.errorReason?.startsWith("submission_failed:");
+    const unknownOutcome = parsedHash.success || result.success || submission.outcomeUnknown;
     const response: SettleResponse = {
       success, network, transaction: parsedHash.success ? parsedHash.data : "",
       ...(success ? { payer: result.payer } : {

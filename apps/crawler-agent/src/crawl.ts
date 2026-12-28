@@ -8,6 +8,8 @@ import {
 import { AppError, hasCode, publicHash } from "../../../shared/runtime.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
+// A catalogue can contain 1,000 long slugs and their full paths.
+const MAX_POLICY_BYTES = 512 * 1024;
 
 export const crawlInput = z.object({
   site: z.string().max(2048),
@@ -34,7 +36,7 @@ export type PaidPage = {
   explorerUrl: string;
 };
 
-async function readBody(response: Response): Promise<string> {
+async function readBody(response: Response, maxBytes = MAX_BODY_BYTES): Promise<string> {
   if (!response.body) return "";
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -45,7 +47,7 @@ async function readBody(response: Response): Promise<string> {
       const chunk = await reader.read();
       if (chunk.done) return text + decoder.decode();
       size += chunk.value.byteLength;
-      if (size > MAX_BODY_BYTES) throw new AppError("BODY_TOO_LARGE");
+      if (size > maxBytes) throw new AppError("BODY_TOO_LARGE");
       text += decoder.decode(chunk.value, { stream: true });
     }
   } catch (error) {
@@ -89,7 +91,7 @@ export async function* readPaidPages(input: CrawlInput, deps: CrawlerPorts): Asy
       headers: { accept: "application/json" }
     });
     if (response.status !== 200) throw new Error();
-    raw = JSON.parse(await readBody(response));
+    raw = JSON.parse(await readBody(response, MAX_POLICY_BYTES));
   } catch {
     throw new AppError("POLICY_UNAVAILABLE");
   }
@@ -148,7 +150,13 @@ export async function* readPaidPages(input: CrawlInput, deps: CrawlerPorts): Asy
     }
     let body: string;
     try {
+      // A transforming proxy can return the complete representation with HTTP 203.
+      if (response.status !== 200 && response.status !== 203) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error();
+      }
       body = await readBody(response);
+      if (!body.trim()) throw new Error();
     } catch {
       throw new AppError("RESOURCE_READ_FAILED", payment.txHash);
     }

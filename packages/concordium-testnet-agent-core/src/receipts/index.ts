@@ -68,8 +68,14 @@ export function receiptMerkleRoot(hashes: ReadonlyArray<Hex32>): Hex32 {
 
 const fileWrites = new Map<string, Promise<void>>()
 const filePaths = new WeakMap<ReceiptStore, string>()
-const logOperations = new WeakMap<ReceiptStore, Promise<void>>()
-const fileOperations = new Map<string, Promise<void>>()
+const logOperations = {
+  stores: new WeakMap<ReceiptStore, Promise<void>>(),
+  files: new Map<string, Promise<void>>(),
+}
+const anchorOperations = {
+  stores: new WeakMap<ReceiptStore, Promise<void>>(),
+  files: new Map<string, Promise<void>>(),
+}
 
 export function createFileReceiptStore(path: string): ReceiptStore {
   const file = resolve(path)
@@ -111,8 +117,8 @@ export function createFileReceiptStore(path: string): ReceiptStore {
 
 export function createReceiptLog(config: Config, store: ReceiptStore, deps: { now?: () => Date; submitAnchor?: AnchorSubmit } = {}): ReceiptLog {
   const file = filePaths.get(store)
-  function locked<T>(task: () => Promise<T>) {
-    return file === undefined ? serialize(logOperations, store, task) : serialize(fileOperations, file, task)
+  function locked<T>(task: () => Promise<T>, operations = logOperations) {
+    return file === undefined ? serialize(operations.stores, store, task) : serialize(operations.files, file, task)
   }
   async function read() {
     let receipts: Receipt[]
@@ -162,10 +168,13 @@ export function createReceiptLog(config: Config, store: ReceiptStore, deps: { no
     async anchorBatch({ from, through }) {
       if (!number(from) || !number(through) || through < from) throw failure('INVALID_RECEIPT_RANGE')
       return locked(async () => {
-        const receipts = await read()
-        if (through > receipts.length) throw failure('INVALID_RECEIPT_RANGE')
+        const hashes = await locked(async () => {
+          const receipts = await read()
+          if (through > receipts.length) throw failure('INVALID_RECEIPT_RANGE')
+          return receipts.slice(from - 1, through).map(({ hash }) => hash)
+        })
         if (!deps.submitAnchor) throw failure('ANCHOR_NOT_CONFIGURED')
-        const root = receiptMerkleRoot(receipts.slice(from - 1, through).map(({ hash }) => hash))
+        const root = receiptMerkleRoot(hashes)
         const bytes = Buffer.alloc(53)
         bytes.write('CCDR1')
         bytes.writeBigUInt64BE(BigInt(from), 5)
@@ -179,7 +188,7 @@ export function createReceiptLog(config: Config, store: ReceiptStore, deps: { no
           throw safeFailure(error, ['ANCHOR_OUTCOME_UNKNOWN'], 'ANCHOR_FAILED')
         }
         return { from, through, root, txHash, explorerUrl: transactionExplorerUrl(config, txHash) }
-      })
+      }, anchorOperations)
     },
   }
 }

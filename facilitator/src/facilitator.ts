@@ -68,10 +68,12 @@ export function createFacilitatorApp(sponsor: FacilitatorConcordiumSigner) {
     const result = await facilitator.settle(input.payload, input.requirements);
     const parsedHash = txHashSchema.safeParse(result.transaction);
     const success = result.success && parsedHash.success && result.network === network && !!result.payer;
+    // A failed submission request can lose the acknowledgement after reaching the node.
+    const unknownOutcome = parsedHash.success || result.success || result.errorReason?.startsWith("submission_failed:");
     const response: SettleResponse = {
       success, network, transaction: parsedHash.success ? parsedHash.data : "",
       ...(success ? { payer: result.payer } : {
-        errorReason: parsedHash.success || result.success ? "PAYMENT_OUTCOME_UNKNOWN" : "PAYMENT_REJECTED"
+        errorReason: unknownOutcome ? "PAYMENT_OUTCOME_UNKNOWN" : "PAYMENT_REJECTED"
       })
     };
     res.json(response);

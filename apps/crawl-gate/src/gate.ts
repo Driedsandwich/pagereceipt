@@ -127,7 +127,7 @@ export function createGate(settings: GateSettings, deps: GatePorts) {
       const txHash = txHashSchema.safeParse(result.transaction);
       if (!result.success || !txHash.success || result.payer !== current.verifiedPayer ||
           result.network !== policy.network) {
-        return txHash.success || result.success
+        return txHash.success || result.success || result.errorReason === "PAYMENT_OUTCOME_UNKNOWN"
           ? failure("PAYMENT_OUTCOME_UNKNOWN", txHash.success ? txHash.data : undefined)
           : failure("PAYMENT_REJECTED");
       }

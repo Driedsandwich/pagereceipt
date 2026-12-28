@@ -28,6 +28,7 @@ export type JournalSnapshot = {
 
 export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain) {
   let pending: Promise<unknown> = Promise.resolve();
+  let pendingAnchor: Promise<unknown> = Promise.resolve();
   let unresolvedAnchor: AppError | undefined;
 
   function serialize<T>(action: () => Promise<T>): Promise<T> {
@@ -65,6 +66,35 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
     return { payments, anchors };
   }
 
+  async function anchor(): Promise<Anchor | undefined> {
+    if (unresolvedAnchor) throw unresolvedAnchor;
+    const { payments, anchors } = await serialize(snapshot);
+    const from = (anchors.at(-1)?.through ?? 0) + 1;
+    const through = payments.at(-1)?.sequence ?? 0;
+    if (through < from) return;
+
+    let result: Anchor;
+    try {
+      result = await log.anchorBatch({ from, through });
+    } catch (error) {
+      if (hasCode(error, "ANCHOR_OUTCOME_UNKNOWN")) {
+        unresolvedAnchor = new AppError("ANCHOR_OUTCOME_UNKNOWN", publicHash(error));
+        throw unresolvedAnchor;
+      }
+      throw error;
+    }
+
+    try {
+      await serialize(() => log.append({ kind: "action", data: {
+        action: "receipt_anchor", from, through, root: result.root, txHash: result.txHash
+      } }));
+    } catch {
+      unresolvedAnchor = new AppError("ANCHOR_RECORD_FAILED", result.txHash);
+      throw unresolvedAnchor;
+    }
+    return result;
+  }
+
   return {
     snapshot: () => serialize(snapshot),
     record: (payment: PagePayment) => serialize(async () => {
@@ -74,33 +104,10 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
       }
       await log.append({ kind: "payment", data: paymentSchema.parse(payment) });
     }),
-    anchor: () => serialize(async (): Promise<Anchor | undefined> => {
-      if (unresolvedAnchor) throw unresolvedAnchor;
-      const { payments, anchors } = await snapshot();
-      const from = (anchors.at(-1)?.through ?? 0) + 1;
-      const through = payments.at(-1)?.sequence ?? 0;
-      if (through < from) return;
-
-      let anchor: Anchor;
-      try {
-        anchor = await log.anchorBatch({ from, through });
-      } catch (error) {
-        if (hasCode(error, "ANCHOR_OUTCOME_UNKNOWN")) {
-          unresolvedAnchor = new AppError("ANCHOR_OUTCOME_UNKNOWN", publicHash(error));
-          throw unresolvedAnchor;
-        }
-        throw error;
-      }
-
-      try {
-        await log.append({ kind: "action", data: {
-          action: "receipt_anchor", from, through, root: anchor.root, txHash: anchor.txHash
-        } });
-      } catch {
-        unresolvedAnchor = new AppError("ANCHOR_RECORD_FAILED", anchor.txHash);
-        throw unresolvedAnchor;
-      }
-      return anchor;
-    })
+    anchor: () => {
+      const result = pendingAnchor.then(anchor);
+      pendingAnchor = result.catch(() => {});
+      return result;
+    }
   };
 }

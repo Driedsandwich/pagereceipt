@@ -167,12 +167,14 @@ export function createReceiptLog(config: Config, store: ReceiptStore, deps: { no
     },
     async anchorBatch({ from, through }) {
       if (!number(from) || !number(through) || through < from) throw failure('INVALID_RECEIPT_RANGE')
+      // Select the range in receipt operation order, then wait for the submission turn.
+      const selection = locked(async () => {
+        const receipts = await read()
+        if (through > receipts.length) throw failure('INVALID_RECEIPT_RANGE')
+        return receipts.slice(from - 1, through).map(({ hash }) => hash)
+      })
       return locked(async () => {
-        const hashes = await locked(async () => {
-          const receipts = await read()
-          if (through > receipts.length) throw failure('INVALID_RECEIPT_RANGE')
-          return receipts.slice(from - 1, through).map(({ hash }) => hash)
-        })
+        const hashes = await selection
         if (!deps.submitAnchor) throw failure('ANCHOR_NOT_CONFIGURED')
         const root = receiptMerkleRoot(hashes)
         const bytes = Buffer.alloc(53)

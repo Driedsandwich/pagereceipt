@@ -93,6 +93,17 @@ it('rejects anchors outside the available sequence range', async () => {
   expect(submitAnchor).not.toHaveBeenCalled()
 })
 
+it('rejects an anchor range that only becomes available after the request', async () => {
+  const { log, submitAnchor } = fixture()
+  const first = log.append({ kind: 'payment', data: { page: 'first' } })
+  const anchor = log.anchorBatch({ from: 1, through: 2 })
+  const second = log.append({ kind: 'payment', data: { page: 'second' } })
+  await expect(anchor).rejects.toMatchObject({ code: 'INVALID_RECEIPT_RANGE' })
+  await expect(first).resolves.toMatchObject({ sequence: 1 })
+  await expect(second).resolves.toMatchObject({ sequence: 2 })
+  expect(submitAnchor).not.toHaveBeenCalled()
+})
+
 it('builds validated CCDExplorer links for accounts, instances and transactions', () => {
   const address = '3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G'
   expect(accountExplorerUrl(config, address)).toBe(`https://ccdexplorer.io/testnet/account/${address}`)

@@ -30,6 +30,7 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
   let pending: Promise<unknown> = Promise.resolve();
   let pendingAnchor: Promise<unknown> = Promise.resolve();
   let unresolvedAnchor: AppError | undefined;
+  let recordedThrough = 0;
 
   function serialize<T>(action: () => Promise<T>): Promise<T> {
     const result = pending.then(action);
@@ -66,10 +67,10 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
     return { payments, anchors };
   }
 
-  async function anchor(): Promise<Anchor | undefined> {
+  async function anchor(selection: Promise<JournalSnapshot>): Promise<Anchor | undefined> {
     if (unresolvedAnchor) throw unresolvedAnchor;
-    const { payments, anchors } = await serialize(snapshot);
-    const from = (anchors.at(-1)?.through ?? 0) + 1;
+    const { payments, anchors } = await selection;
+    const from = Math.max(anchors.at(-1)?.through ?? 0, recordedThrough) + 1;
     const through = payments.at(-1)?.sequence ?? 0;
     if (through < from) return;
 
@@ -92,6 +93,7 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
       unresolvedAnchor = new AppError("ANCHOR_RECORD_FAILED", result.txHash);
       throw unresolvedAnchor;
     }
+    recordedThrough = through;
     return result;
   }
 
@@ -105,7 +107,9 @@ export function createJournal(log: ReceiptLog, verify: typeof verifyReceiptChain
       await log.append({ kind: "payment", data: paymentSchema.parse(payment) });
     }),
     anchor: () => {
-      const result = pendingAnchor.then(anchor);
+      // Reserve this request's cutoff before later payments enter the journal queue.
+      const selection = serialize(snapshot);
+      const result = pendingAnchor.then(() => anchor(selection));
       pendingAnchor = result.catch(() => {});
       return result;
     }

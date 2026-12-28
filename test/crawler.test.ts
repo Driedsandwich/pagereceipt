@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { Buyer, BuyerPorts, PurchaseInput } from "concordium-testnet-agent-core/payments";
 import { readPaidPages } from "../apps/crawler-agent/src/crawl.js";
 import { makeReadPaidPage, startCrawlerMcp } from "../apps/crawler-agent/src/mcp.js";
-import { BADGE_HEADER, POLICY_PATH } from "../shared/policy.js";
+import { articlePath, BADGE_HEADER, POLICY_PATH, policySchema } from "../shared/policy.js";
 import { CRAWLER_BADGE, memoryLog, NETWORK, OFFER, PAY_TO, POLICY, PUBLISHER_BADGE, SECOND_OFFER, SITE, SPONSOR, TX } from "./fixtures.js";
 
 const BASE_INPUT = { badge: CRAWLER_BADGE, site: SITE, maxPerPage: "20000", pages: 1 };
@@ -45,6 +45,25 @@ it("preflights the entire selected batch against the cap before creating a buyer
   await expect(collect({ ...BASE_INPUT, maxPerPage: OFFER.amount, pages: 2 }, deps))
     .rejects.toMatchObject({ code: "PRICE_ABOVE_CAP" });
   expect(buyer).not.toHaveBeenCalled();
+});
+
+it("reads a maximum-size catalogue before buying its selected page", async () => {
+  const articles = Array.from({ length: 1000 }, (_, index) => {
+    const slug = `article-${"x".repeat(78)}-${String(index).padStart(3, "0")}`;
+    return { slug, path: articlePath(slug), amount: OFFER.amount };
+  });
+  const policy = { ...POLICY, articles };
+  expect(policySchema.safeParse(policy).success).toBe(true);
+  expect(Buffer.byteLength(JSON.stringify(policy))).toBeGreaterThan(64 * 1024);
+  const { deps, payAndFetch } = setup(policy);
+  const selected = articles[articles.length - 1];
+
+  await expect(collect({ ...BASE_INPUT, slug: selected.slug }, deps)).resolves.toEqual([
+    expect.objectContaining({ slug: selected.slug, url: SITE + selected.path })
+  ]);
+  expect(payAndFetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: SITE + selected.path, maxAmount: selected.amount
+  }));
 });
 
 it("binds the publisher badge to the quote and sends the crawler badge on both article GETs", async () => {
@@ -100,6 +119,36 @@ it("returns the selected one-page result through the MCP tool", async () => {
   expect(payAndFetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     url: SITE + SECOND_OFFER.path, maxAmount: SECOND_OFFER.amount
   }));
+});
+
+it.each<[number, string | null]>([
+  [204, null],
+  [206, "<h1>Only part of the article</h1>"],
+  [200, ""]
+])("reports an incomplete paid article (HTTP %s) with its saved receipt", async (status, body) => {
+  const { deps, receipts, payAndFetch } = setup();
+  payAndFetch.mockResolvedValueOnce({
+    response: new Response(body, { status }),
+    payment: { txHash: TX, payTo: PAY_TO, feePayer: SPONSOR, asset: "CCD", amount: OFFER.amount },
+    explorerUrl: `https://ccdexplorer.io/testnet/transaction/${TX}`
+  });
+
+  await expect(collect(BASE_INPUT, deps)).rejects.toMatchObject({ code: "RESOURCE_READ_FAILED", txHash: TX });
+  expect(receipts.append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    kind: "payment", data: expect.objectContaining({ txHash: TX })
+  }));
+  expect(payAndFetch).toHaveBeenCalledOnce();
+});
+
+it("reads a complete paid article served by a transforming proxy", async () => {
+  const { deps, fetch } = setup();
+  const body = "<h1>今日の記事</h1>";
+  fetch.mockResolvedValueOnce(Response.json(POLICY))
+    .mockResolvedValueOnce(new Response(null, { status: 402 }))
+    .mockResolvedValueOnce(new Response(body, { status: 203, headers: { "content-type": "text/html" } }));
+
+  const [page] = await collect(BASE_INPUT, deps);
+  expect(page).toMatchObject({ status: 203, body, payment: { txHash: TX } });
 });
 
 it("refuses an unknown MCP argument before paying", async () => {

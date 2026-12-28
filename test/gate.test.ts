@@ -1,5 +1,6 @@
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
+import { TokenId } from "@concordium/web-sdk/plt";
 import {
   decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader
 } from "@x402/core/http";
@@ -7,7 +8,7 @@ import type { FacilitatorClient } from "@x402/core/server";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { classifyRequest, createGate } from "../apps/crawl-gate/src/gate.js";
 import { readPaidPages } from "../apps/crawler-agent/src/crawl.js";
-import { BADGE_HEADER, POLICY_PATH } from "../shared/policy.js";
+import { BADGE_HEADER, POLICY_PATH, policySchema } from "../shared/policy.js";
 import {
   ANCHOR_TX, badgeVerdict, BROWSER, CRAWLER_BADGE, memoryLog, NETWORK, OFFER, OWNER,
   PAY_TO, POLICY, PUBLISHER_BADGE, SECOND_OFFER, SITE, SPONSOR, TX, WALLET
@@ -15,7 +16,7 @@ import {
 
 const EXPLORER = "https://ccdexplorer.io/testnet";
 
-function setup() {
+function setup(policy = POLICY) {
   const receipts = memoryLog();
   const verifyBadge = vi.fn(async () => badgeVerdict());
   const verifyReceiptChain = vi.fn<Parameters<typeof createGate>[1]["verifyReceiptChain"]>(() => ({ ok: true }));
@@ -33,7 +34,7 @@ function setup() {
     }))
   };
   const app = createGate({
-    policy: POLICY, site: SITE, payTo: PAY_TO, stylesheet: "body { margin: 0; }"
+    policy, site: SITE, payTo: PAY_TO, stylesheet: "body { margin: 0; }"
   }, {
     receipts, verifyBadge, verifyReceiptChain, facilitator,
     explorer: {
@@ -134,6 +135,21 @@ describe("publisher gate", () => {
     expect(receipts.append).not.toHaveBeenCalled();
   });
 
+  it("quotes and records a token ID containing a dot and percent sign", async () => {
+    const asset = TokenId.fromString("Reader.Pass%").value;
+    const policy = policySchema.parse({ ...POLICY, asset });
+    const { app, receipts } = setup(policy);
+    const discovery = await request(app).get(POLICY_PATH).expect(200);
+    expect(discovery.body.asset).toBe(asset);
+    const offer = await quote(app);
+    expect(offer.accepts[0].asset).toBe(asset);
+
+    await onBadge(app).set("payment-signature", signature(OWNER, offer.accepts[0])).expect(200);
+    expect(receipts.append).toHaveBeenCalledExactlyOnceWith({
+      kind: "payment", data: expect.objectContaining({ asset })
+    });
+  });
+
   it("never settles when the facilitator's verified payer differs from the signed sender", async () => {
     const { app, facilitator, receipts } = setup();
     const offer = await quote(app);
@@ -167,6 +183,21 @@ describe("publisher gate", () => {
     const rejected = await onBadge(app).set("payment-signature", signature(OWNER, offer.accepts[0])).expect(402);
     expect(rejected.body).toEqual({ code: "RECEIPT_STORE_FAILED", txHash: TX });
     expect(rejected.text).not.toMatch(/private disk details|On Thursday mornings/);
+  });
+
+  it("forwards an unknown settlement outcome from the facilitator even without a hash", async () => {
+    const { app, facilitator, receipts } = setup();
+    const offer = await quote(app);
+    facilitator.settle.mockResolvedValueOnce({
+      success: false, network: NETWORK, transaction: "", errorReason: "PAYMENT_OUTCOME_UNKNOWN"
+    });
+    const result = await onBadge(app)
+      .set("payment-signature", signature(OWNER, offer.accepts[0])).expect(402);
+    expect(result.body).toEqual({ code: "PAYMENT_OUTCOME_UNKNOWN" });
+    expect(decodePaymentResponseHeader(result.headers["payment-response"])).toMatchObject({
+      success: false, errorReason: "PAYMENT_OUTCOME_UNKNOWN"
+    });
+    expect(receipts.append).not.toHaveBeenCalled();
   });
 
   it("does not open an article when a different page's price is signed", async () => {

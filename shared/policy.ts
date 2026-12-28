@@ -10,7 +10,7 @@ export const atomicAmount = z.string()
   .describe("Whole number of atomic units, as a string. For CCD, 10000 is 0.01 CCD.");
 export const slugSchema = z.string().max(90).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const badgeSchema = z.string().min(1).max(256).regex(/^[a-zA-Z0-9:/-]+$/);
-export const assetSchema = z.string().regex(/^[A-Za-z0-9-]{1,128}$/);
+export const assetSchema = z.string().regex(/^[A-Za-z0-9.%-]{1,128}$/);
 export const txHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
 export function isLoopbackHost(host: string): boolean {

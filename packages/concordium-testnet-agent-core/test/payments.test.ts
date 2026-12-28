@@ -1,8 +1,10 @@
+import { encodePaymentResponseHeader } from '@x402/core/http'
 import { expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config/index.ts'
 import {
   createBuyer, createSellerMiddleware, type BuyerPorts, type Quote,
 } from '../src/payments/index.ts'
+import { buyerProtocol } from '../src/payments/buyer-node.ts'
 import { buildBadge, type BadgeVerdict, type VerifyBadgeInput } from '../src/registry/index.ts'
 
 const config = loadConfig({})
@@ -145,6 +147,25 @@ it('does not retry when a paid response cannot be confirmed on-chain', async () 
   await expect(buyer.payAndFetch(input)).rejects.toMatchObject({ code: 'PAYMENT_OUTCOME_UNKNOWN', txHash })
   expect(sign).toHaveBeenCalledTimes(1)
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('preserves an unknown settlement outcome when the seller has no transaction hash', async () => {
+  const { deps, fetch, confirmSettlement } = fixture()
+  const { readSettlement } = buyerProtocol(config, keys)
+  const buyer = createBuyer(config, keys, { ...deps, protocol: { ...deps.protocol, readSettlement } })
+  fetch.mockResolvedValueOnce(new Response(null, { status: 402 }))
+    .mockResolvedValueOnce(new Response(null, {
+      status: 402,
+      headers: {
+        'PAYMENT-RESPONSE': encodePaymentResponseHeader({
+          success: false, network: config.chainId, transaction: '', errorReason: 'PAYMENT_OUTCOME_UNKNOWN',
+        }),
+      },
+    }))
+
+  await expect(buyer.payAndFetch(input)).rejects.toMatchObject({ code: 'PAYMENT_OUTCOME_UNKNOWN' })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(confirmSettlement).not.toHaveBeenCalled()
 })
 
 it('serializes through settlement across two buyers using the same account', async () => {

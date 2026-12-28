@@ -104,7 +104,7 @@ CCD_NETWORK=testnet CCD_KEYS_FILE=/absolute/private/buyer.json \
     --site http://127.0.0.1:8787 --badge "$CRAWLER_BADGE" --max-per-page 12000 --pages 2
 ```
 
-The workspace also exposes a `crawl` executable. The crawler checks the entire selection against the cap before creating a buyer, then checks each negotiated quote against the advertised per-page amount through the core. Successful lines include the body as JSON-escaped HTML, public payment fields, and `explorerUrl`. On a post-payment failure the diagnostic includes an available public hash. Reconcile an ambiguous settlement before running a new purchase.
+The workspace also exposes a `crawl` executable. The crawler checks the entire selection against the cap before creating a buyer, then checks each negotiated quote against the advertised per-page amount through the core. Successful lines include the body as JSON-escaped HTML, public payment fields, and `explorerUrl`. After a confirmed purchase, the CLI and MCP tool accept a nonblank article body with HTTP 200 or 203. An incomplete response is reported as `RESOURCE_READ_FAILED` with the saved receipt's transaction hash. On a post-payment failure the diagnostic includes an available public hash. If the paid retry reports `PAYMENT_OUTCOME_UNKNOWN`, reconcile the settlement before making a new purchase, even when no transaction hash is available.
 
 Open `http://127.0.0.1:8787/dashboard`. To anchor newly recorded paid receipts, use its form or run:
 
@@ -112,7 +112,7 @@ Open `http://127.0.0.1:8787/dashboard`. To anchor newly recorded paid receipts, 
 curl -i -X POST http://127.0.0.1:8787/admin/anchor
 ```
 
-The dashboard shows the local hash-chain verdict and links to finalized recorded batch anchors. Each anchor commits a Merkle root and sequence range using Concordium Register Data. The dashboard's hash-chain check is local. The chain transaction and committed root can be checked independently. [Register Data](https://docs.concordium.com/en/mainnet/learn/transactions/index.html#register-data)
+The dashboard shows the local hash-chain verdict and links to finalized recorded batch anchors. Each anchor commits a Merkle root and sequence range using Concordium Register Data. Paid reads and the dashboard remain available while an anchor waits for finalization. Payments recorded after the batch is selected are eligible for a later batch. The dashboard's hash-chain check is local. The chain transaction and committed root can be checked independently. [Register Data](https://docs.concordium.com/en/mainnet/learn/transactions/index.html#register-data)
 
 ### MCP
 
@@ -138,7 +138,7 @@ Configure the host to launch `node` with the arguments `/absolute/workspace/dist
 | Crawler and MCP | `CCD_RECEIPT_FILE` | Optional, defaults to `./agent.receipts.jsonl` relative to process working directory. |
 | Crawler and MCP | `CRAWLER_EXPECTED_FEE_PAYER` | Optional public account pin for the sponsor on the quote. |
 
-The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL` overrides. The app flows use the node badge path and do not use those services directly. Change the asset, article prices and access terms in `apps/crawl-gate/src/prices.json`, then rebuild.
+The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL` overrides. The app flows use the node badge path and do not use those services directly. Change the asset, article prices and access terms in `apps/crawl-gate/src/prices.json`, then rebuild. The asset can be `CCD` or a case-sensitive Concordium PLT ID of 1 to 128 characters drawn from ASCII letters, digits, `-`, `.` and `%`.
 
 ## Design notes
 
@@ -161,7 +161,7 @@ The core also accepts optional `CCD_WALLET_PROXY_URL` and `CCD_REGISTRY_MCP_URL`
 
 ## Discovery and classification
 
-The policy path, badge header, and price schema are this project's opt-in protocol. The `llms.txt` link helps agents discover it. Browser detection is a best-effort rule based on client-supplied signals, including the User-Agent. It routes recognized AI crawlers and unidentified HTTP clients into the payment path. [llms.txt proposal](https://llmstxt.org/) · [OpenAI crawler identifiers](https://developers.openai.com/api/docs/bots) · [Anthropic crawler identifiers](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) · [Common Crawl bot](https://commoncrawl.org/ccbot)
+The policy path, badge header, and price schema are this project's opt-in protocol. The `llms.txt` link helps agents discover it. The crawler accepts up to 1,000 articles in a policy and reads at most 512 KiB of policy JSON. Paid article bodies have a separate 64 KiB limit. Browser detection is a best-effort rule based on client-supplied signals, including the User-Agent. It routes recognized AI crawlers and unidentified HTTP clients into the payment path. [llms.txt proposal](https://llmstxt.org/) · [OpenAI crawler identifiers](https://developers.openai.com/api/docs/bots) · [Anthropic crawler identifiers](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) · [Common Crawl bot](https://commoncrawl.org/ccbot)
 
 ## License
 

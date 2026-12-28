@@ -7,6 +7,21 @@ import { expect, it, vi } from "vitest";
 import { createFacilitatorApp } from "../facilitator/src/facilitator.js";
 import { NETWORK, OWNER, PAYMENT_TERMS, PAY_TO, SPONSOR } from "./fixtures.js";
 
+const { verifyForSubmission } = vi.hoisted(() => ({
+  verifyForSubmission: vi.fn<() => { isValid: true; payer: string }>()
+}));
+
+vi.mock("@x402/concordium/exact/facilitator", async (importOriginal) => {
+  const { ExactConcordiumScheme } = await importOriginal<typeof import("@x402/concordium/exact/facilitator")>();
+  return {
+    ExactConcordiumScheme: class extends ExactConcordiumScheme {
+      override async verify(...args: Parameters<InstanceType<typeof ExactConcordiumScheme>["verify"]>) {
+        return verifyForSubmission() ?? super.verify(...args);
+      }
+    }
+  };
+});
+
 function fakeSponsor() {
   return {
     getAddress: vi.fn(() => SPONSOR),
@@ -61,6 +76,19 @@ it.each(["/verify", "/settle"])("routes %s through the real scheme with an injec
   expect(response.body).toEqual(endpoint === "/verify"
     ? { isValid: false, invalidReason: "PAYMENT_VERIFICATION_FAILED" }
     : { success: false, network: NETWORK, transaction: "", errorReason: "PAYMENT_REJECTED" });
+});
+
+it("reports an unknown outcome when the node disconnects during submission", async () => {
+  const sponsor = fakeSponsor();
+  verifyForSubmission.mockReturnValueOnce({ isValid: true, payer: OWNER });
+  sponsor.addSponsorSignature.mockImplementationOnce(async (transaction) => transaction);
+  sponsor.submitTransaction.mockRejectedValueOnce(new Error("connection closed before acknowledgement"));
+  const response = await request(createFacilitatorApp(sponsor)).post("/settle").send(paymentRequest()).expect(200);
+  expect(sponsor.submitTransaction).toHaveBeenCalledOnce();
+  expect(sponsor.waitForFinalization).not.toHaveBeenCalled();
+  expect(response.body).toEqual({
+    success: false, network: NETWORK, transaction: "", errorReason: "PAYMENT_OUTCOME_UNKNOWN"
+  });
 });
 
 it("rejects hostile or malformed route requests without querying the chain", async () => {

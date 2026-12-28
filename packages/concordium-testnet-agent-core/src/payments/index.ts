@@ -26,7 +26,7 @@ export type BuyerPorts = {
   protocol?: {
     read402(response: Response): { x402Version: number; resourceUrl: string; accepts: Quote[] }
     sign(quote: Quote, resourceUrl: string): Promise<string>
-    readSettlement(response: Response): { success: boolean; network: string; txHash: string }
+    readSettlement(response: Response): { success: boolean; network: string; txHash: string; errorReason?: string }
   }
   confirmSettlement?: (input: { txHash: Hex32; quote: Quote; buyer: Account }) => Promise<boolean>
 }
@@ -156,7 +156,8 @@ export function createBuyer(config: Config, keys: AccountKeys, deps: BuyerPorts 
             if (paid) closeBody(paid)
             throw failure('PAYMENT_OUTCOME_UNKNOWN')
           }
-          if (settlement.success === false && settlement.network === config.chainId && !txHash) {
+          if (settlement.success === false && settlement.network === config.chainId && !txHash &&
+            settlement.errorReason !== 'PAYMENT_OUTCOME_UNKNOWN') {
             closeBody(paid)
             throw failure('PAYMENT_REJECTED')
           }

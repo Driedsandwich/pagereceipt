@@ -44,7 +44,10 @@ export function buyerProtocol(config: Config, keys: AccountKeys): NonNullable<Bu
 
     readSettlement(response) {
       const settlement = http.getPaymentSettleResponse((name) => name.toUpperCase() === 'PAYMENT-RESPONSE' ? response.headers.get(name) : null)
-      return { success: settlement.success, network: settlement.network, txHash: settlement.transaction }
+      return {
+        success: settlement.success, network: settlement.network, txHash: settlement.transaction,
+        errorReason: settlement.errorReason,
+      }
     },
   }
 }

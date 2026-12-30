@@ -135,6 +135,20 @@ it("returns the full article when the paid retry creates a purchase receipt", as
   expect(receipts.append).toHaveBeenCalledOnce();
 });
 
+it("saves the receipt and stops the batch if HTTP 201 only returns JSON", async () => {
+  const { deps, fetch, receipts, payAndFetch } = setup();
+  fetch.mockResolvedValueOnce(Response.json(POLICY))
+    .mockResolvedValueOnce(new Response(null, { status: 402 }))
+    .mockResolvedValueOnce(Response.json({ txHash: TX }, { status: 201 }));
+
+  await expect(collect({ ...BASE_INPUT, pages: 2 }, deps))
+    .rejects.toMatchObject({ code: "RESOURCE_READ_FAILED", txHash: TX });
+  expect(receipts.append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    data: expect.objectContaining({ slug: OFFER.slug, txHash: TX })
+  }));
+  expect(payAndFetch).toHaveBeenCalledOnce();
+});
+
 it.each<[number, string | null]>([
   [204, null],
   [206, "<h1>Only part of the article</h1>"],

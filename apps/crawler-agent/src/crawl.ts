@@ -151,7 +151,9 @@ export async function* readPaidPages(input: CrawlInput, deps: CrawlerPorts): Asy
     let body: string;
     try {
       // A purchase can create a receipt (201), and a proxy can transform a full article (203).
-      if (response.status !== 200 && response.status !== 201 && response.status !== 203) {
+      const jsonReceipt = response.status === 201 &&
+        /^application\/(?:[^;\s/]+\+)?json\s*(?:;|$)/i.test(response.headers.get("content-type") ?? "");
+      if (jsonReceipt || (response.status !== 200 && response.status !== 201 && response.status !== 203)) {
         void response.body?.cancel().catch(() => {});
         throw new Error();
       }
